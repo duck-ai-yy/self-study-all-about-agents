@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TencentDB Agent Memory — Architecture Introduction</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --bg2:#161b22; --bg3:#1c2330; --border:#30363d;
+    --txt:#e6edf3; --muted:#8b949e; --accent:#3b82f6; --accent2:#f59e0b;
+    --green:#3fb950; --purple:#a371f7; --red:#f85149; --code:#1f2630;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html{scroll-behavior:smooth;}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;line-height:1.65;font-size:15px;}
+  a{color:var(--accent);text-decoration:none;}
+  a:hover{text-decoration:underline;}
+  .layout{display:flex;max-width:1500px;margin:0 auto;}
+  /* Sidebar */
+  nav.toc{width:290px;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;
+    padding:24px 18px;border-right:1px solid var(--border);background:var(--bg2);}
+  nav.toc h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:18px 0 8px;}
+  nav.toc a{display:block;color:var(--muted);padding:4px 8px;border-radius:6px;font-size:13.5px;}
+  nav.toc a:hover{background:var(--bg3);color:var(--txt);text-decoration:none;}
+  nav.toc .brand{font-size:16px;font-weight:700;color:var(--txt);margin-bottom:4px;}
+  nav.toc .brand small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:4px;}
+  /* Content */
+  main{flex:1;padding:40px 56px;min-width:0;}
+  header.hero{border:1px solid var(--border);background:linear-gradient(135deg,#161b22,#1c2330);
+    border-radius:14px;padding:32px 36px;margin-bottom:36px;}
+  header.hero h1{font-size:30px;line-height:1.25;margin-bottom:10px;}
+  header.hero .sub{color:var(--muted);font-size:15px;}
+  .badges{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;}
+  .badge{font-size:12px;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--bg3);color:var(--txt);}
+  .badge.b{border-color:#1f6feb;color:#79c0ff;}
+  .badge.g{border-color:#238636;color:#7ee787;}
+  .badge.o{border-color:#9e6a03;color:#f0b429;}
+  .badge.p{border-color:#8957e5;color:#d2a8ff;}
+  h2.sec{font-size:23px;margin:46px 0 14px;padding-bottom:8px;border-bottom:2px solid var(--border);}
+  h2.sec .n{color:var(--accent);font-weight:800;margin-right:10px;}
+  h3{font-size:18px;margin:28px 0 10px;color:#f0f6fc;}
+  h4{font-size:15px;margin:18px 0 6px;color:var(--accent2);}
+  p{margin:10px 0;}
+  ul,ol{margin:10px 0 10px 26px;}
+  li{margin:5px 0;}
+  code{background:var(--code);padding:2px 6px;border-radius:5px;font-family:"SF Mono",Menlo,Consolas,monospace;font-size:13px;color:#ffa657;}
+  .cite{font-size:12.5px;}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;}
+  th,td{border:1px solid var(--border);padding:8px 11px;text-align:left;vertical-align:top;}
+  th{background:var(--bg3);color:#f0f6fc;}
+  tr:nth-child(even) td{background:var(--bg2);}
+  .mermaid{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:20px;margin:18px 0;text-align:center;}
+  .card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin:14px 0;}
+  .card.def{border-left:3px solid var(--accent);}
+  .card.note{border-left:3px solid var(--accent2);}
+  .card.warn{border-left:3px solid var(--red);}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:16px 0;}
+  .kpi{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px;}
+  .kpi .v{font-size:26px;font-weight:800;color:var(--green);}
+  .kpi .l{font-size:12.5px;color:var(--muted);margin-top:2px;}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:5px;background:var(--bg3);border:1px solid var(--border);color:var(--muted);margin-right:4px;}
+  .pill{font-family:monospace;font-size:12px;background:var(--code);border:1px solid var(--border);border-radius:5px;padding:1px 7px;color:#79c0ff;}
+  footer{margin-top:50px;padding-top:20px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px;}
+  .micro{font-size:12px;color:var(--muted);font-style:italic;margin:6px 0 2px;}
+  .step{counter-reset:none;}
+  hr{border:0;border-top:1px solid var(--border);margin:30px 0;}
+  @media(max-width:1000px){nav.toc{display:none;}main{padding:24px 18px;}}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc">
+  <div class="brand">TencentDB Agent Memory
+    <small>Architecture Introduction · analysis @ commit <code style="font-size:10px">e20afc9</code></small>
+  </div>
+  <h2>Sections</h2>
+  <a href="#s1">1 · Overview</a>
+  <a href="#s2">2 · High-Level Architecture</a>
+  <a href="#s3">3 · Core Concepts</a>
+  <a href="#s4">4 · Key Subsystems</a>
+  <a href="#s5">5 · Runtime &amp; Data Flow</a>
+  <a href="#s6">6 · Platform &amp; Ecosystem</a>
+  <a href="#s7">7 · Cross-Cutting Concerns</a>
+  <a href="#s8">8 · Build, Release &amp; Quality</a>
+  <a href="#s9">9 · Getting Started</a>
+  <h2>Appendix</h2>
+  <a href="#conf">Confidence &amp; Gaps</a>
+  <a href="#evid">Evidence Index</a>
+  <a href="#repro">Reproduction Recipe</a>
+</nav>
+
+<main>
+
+<header class="hero">
+  <h1><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory" style="color:inherit">github.com/duck-ai-yy/TencentDB-Agent-Memory</a> — Introduction</h1>
+  <div class="sub"><em>“Agents remember, humans innovate.”</em> &nbsp;—&nbsp; A layered + symbolic memory system delivered as an OpenClaw plugin and a host-neutral core, with a Hermes Gateway adapter.</div>
+  <div class="badges">
+    <span class="badge b">npm @tencentdb-agent-memory/memory-tencentdb</span>
+    <span class="badge">v0.3.4</span>
+    <span class="badge g">MIT License</span>
+    <span class="badge">TypeScript · ESM</span>
+    <span class="badge o">Node ≥ 22.16</span>
+    <span class="badge p">OpenClaw ≥ 2026.3.13</span>
+    <span class="badge">Hermes Gateway</span>
+  </div>
+</header>
+
+<!-- ============ 1 OVERVIEW ============ -->
+<h2 class="sec" id="s1"><span class="n">1</span>Overview</h2>
+
+<h3>What is TencentDB Agent Memory</h3>
+<p>TencentDB Agent Memory is a <strong>memory plugin for AI agents</strong> that lets an agent learn a user's workflows, retain task context, and reuse past experience — so humans stop re-explaining the same SOPs, project background, and conventions. It is published to npm as
+<a href="https://www.npmjs.com/package/@tencentdb-agent-memory/memory-tencentdb"><code>@tencentdb-agent-memory/memory-tencentdb</code></a> and described in its manifest as a
+<em>"Four-layer local memory system plugin for OpenClaw"</em>
+(<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/package.json">package.json</a>).</p>
+
+<div class="card def">
+<strong>Two pillars (per the README):</strong>
+<ol>
+<li><strong>Layered long-term memory</strong> — fragmented conversations are distilled into a semantic pyramid: <span class="pill">L0 Conversation</span> → <span class="pill">L1 Atom</span> → <span class="pill">L2 Scenario</span> → <span class="pill">L3 Persona</span>, instead of a flat vector pile.</li>
+<li><strong>Symbolic short-term memory</strong> — verbose tool logs are <em>offloaded</em> to external files and condensed into a high-density Mermaid "canvas", keeping only a few hundred tokens in context while preserving a full <code>node_id</code> drill-down path.</li>
+</ol>
+</div>
+
+<h3>Purpose &amp; Scope</h3>
+<p>The project rejects two common failure modes of agent memory: <em>brute-force history accumulation</em> (too many tokens) and <em>irreversible lossy summarization</em> (no traceability). Its scope is the full memory lifecycle — <strong>capture → extraction → aggregation → profiling → recall</strong> — running locally with a zero-config <code>SQLite + sqlite-vec</code> backend, optionally backed by Tencent Cloud Vector Database (TCVDB).</p>
+
+<div class="grid">
+  <div class="kpi"><div class="v">−61.38%</div><div class="l">Token usage, WideSearch benchmark (vs. OpenClaw baseline)</div></div>
+  <div class="kpi"><div class="v">+51.52%</div><div class="l">Relative pass-rate gain, WideSearch (33% → 50%)</div></div>
+  <div class="kpi"><div class="v">48% → 76%</div><div class="l">PersonaMem accuracy with the plugin enabled</div></div>
+  <div class="kpi"><div class="v">4 layers</div><div class="l">L0→L3 long-term pipeline + short-term offload</div></div>
+</div>
+<p class="micro">Benchmark figures are self-reported in <a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/README.md">README.md</a> and measured over continuous long-horizon sessions (e.g. SWE-bench runs 50 consecutive tasks per session).</p>
+
+<h3>Relevant Source Files</h3>
+<table>
+<tr><th>File</th><th>Role</th></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts"><code>index.ts</code></a></td><td>OpenClaw plugin entry — "thin shell" that registers tools/hooks and translates host events into core calls</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/tdai-core.ts"><code>src/core/tdai-core.ts</code></a></td><td><code>TdaiCore</code> — host-neutral facade for recall, capture, search, lifecycle</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/types.ts"><code>src/core/types.ts</code></a></td><td>Abstract boundary: <code>HostAdapter</code>, <code>LLMRunner</code>, <code>RuntimeContext</code>, result types</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/index.ts"><code>src/offload/index.ts</code></a></td><td>Short-term context offload module (~98 KB — the largest single file)</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/gateway/server.ts"><code>src/gateway/server.ts</code></a></td><td>HTTP gateway exposing core capabilities to the Hermes sidecar</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/openclaw.plugin.json"><code>openclaw.plugin.json</code></a></td><td>Plugin manifest + full configuration JSON schema</td></tr>
+</table>
+
+<!-- ============ 2 ARCHITECTURE ============ -->
+<h2 class="sec" id="s2"><span class="n">2</span>High-Level Architecture</h2>
+
+<h3>Architecture at a Glance</h3>
+<p>The codebase follows a deliberate <strong>hexagonal / ports-and-adapters</strong> design: a host-neutral <code>TdaiCore</code> depends only on abstract interfaces, and each host environment (OpenClaw, Hermes Gateway) supplies its own <code>HostAdapter</code> + <code>LLMRunnerFactory</code> implementation. This refactor is documented inline as "v3.1: Refactored to use TdaiCore + OpenClawHostAdapter" (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a>).</p>
+
+<div class="mermaid">
+flowchart TB
+  subgraph Hosts["Host environments"]
+    OC["OpenClaw runtime<br/>(in-process plugin)"]
+    HM["Hermes Agent<br/>(HTTP sidecar)"]
+  end
+  subgraph Adapters["Adapter layer — src/adapters, src/gateway"]
+    OCA["OpenClawHostAdapter<br/>+ index.ts shell"]
+    SGW["TdaiGateway (HTTP)<br/>+ StandaloneHostAdapter"]
+  end
+  subgraph Core["Host-neutral core — src/core"]
+    TC["TdaiCore facade<br/>tdai-core.ts"]
+    HOOKS["auto-recall.ts<br/>auto-capture.ts"]
+    PIPE["MemoryPipelineManager<br/>(L1/L2/L3 scheduler)"]
+    TOOLS["memory-search<br/>conversation-search"]
+  end
+  subgraph Offload["Short-term — src/offload"]
+    OFF["Context Offload<br/>+ Mermaid canvas"]
+  end
+  subgraph Storage["Storage — src/core/store"]
+    SQL[("SQLite + sqlite-vec")]
+    VDB[("Tencent Cloud VDB")]
+    MD["Markdown files<br/>(persona / scenes / refs)"]
+  end
+  OC --> OCA --> TC
+  HM --> SGW --> TC
+  TC --> HOOKS --> PIPE
+  TC --> TOOLS
+  OCA -.offload hooks.-> OFF
+  PIPE --> SQL
+  PIPE --> VDB
+  PIPE --> MD
+  OFF --> MD
+  TOOLS --> SQL
+  style Core fill:#0d2438,stroke:#3b82f6
+  style Offload fill:#2b1d05,stroke:#f59e0b
+  style Storage fill:#0f2417,stroke:#3fb950
+</div>
+<p class="micro">Diagram derived from imports in <code>index.ts</code>, <code>tdai-core.ts</code> and <code>gateway/server.ts</code>.</p>
+
+<h3>System Mapping: Concepts → Code Entities</h3>
+<table>
+<tr><th>Concept</th><th>Code entity</th><th>Source</th></tr>
+<tr><td>Host-neutral facade</td><td><code>class TdaiCore</code></td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/tdai-core.ts">tdai-core.ts</a></td></tr>
+<tr><td>Port: "who/where/how-to-LLM"</td><td><code>interface HostAdapter</code></td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/types.ts">types.ts</a></td></tr>
+<tr><td>Recall before a turn</td><td><code>handleBeforeRecall()</code> → <code>performAutoRecall()</code></td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/hooks/auto-recall.ts">hooks/auto-recall.ts</a></td></tr>
+<tr><td>Capture after a turn</td><td><code>handleTurnCommitted()</code> → <code>performAutoCapture()</code></td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/hooks/auto-capture.ts">hooks/auto-capture.ts</a></td></tr>
+<tr><td>L1/L2/L3 background scheduler</td><td><code>MemoryPipelineManager</code></td><td><span class="tag">src/utils/pipeline-manager.ts</span></td></tr>
+<tr><td>Agent-callable memory tools</td><td><code>tdai_memory_search</code>, <code>tdai_conversation_search</code></td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a></td></tr>
+<tr><td>Storage abstraction</td><td><code>IMemoryStore</code> (SQLite / TCVDB impls)</td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/store/types.ts">store/types.ts</a></td></tr>
+</table>
+
+<h3>Repository Layout</h3>
+<p>The repo is a <strong>single-package npm project</strong> (not a monorepo) with auxiliary script packages under <code>scripts/</code>. Depth-2 top-level layout:</p>
+<table>
+<tr><th>Path</th><th>Contents</th></tr>
+<tr><td><code>index.ts</code></td><td>OpenClaw plugin entry point (~35 KB)</td></tr>
+<tr><td><code>src/core/</code></td><td>Host-neutral memory engine: <code>tdai-core.ts</code>, <code>hooks/</code>, <code>store/</code>, <code>scene/</code>, <code>persona/</code>, <code>profile/</code>, <code>conversation/</code>, <code>record/</code>, <code>seed/</code>, <code>tools/</code>, <code>prompts/</code>, <code>report/</code></td></tr>
+<tr><td><code>src/offload/</code></td><td>Short-term context offload: <code>index.ts</code>, <code>reclaimer.ts</code>, <code>state-manager.ts</code>, <code>mmd-injector.ts</code>, <code>pipelines/l2-mermaid.ts</code></td></tr>
+<tr><td><code>src/adapters/</code></td><td><code>openclaw/</code> and <code>standalone/</code> host adapters</td></tr>
+<tr><td><code>src/gateway/</code></td><td>HTTP gateway server for the Hermes sidecar</td></tr>
+<tr><td><code>src/cli/</code>, <code>src/utils/</code>, <code>src/config.ts</code></td><td>CLI commands, pipeline factory/manager, config parsing</td></tr>
+<tr><td><code>hermes-plugin/</code>, <code>docker/</code>, <code>scripts/</code>, <code>research/</code></td><td>Hermes plugin glue, Docker images, ops scripts, design docs</td></tr>
+</table>
+
+<!-- ============ 3 CORE CONCEPTS ============ -->
+<h2 class="sec" id="s3"><span class="n">3</span>Core Concepts</h2>
+
+<h3>Key Abstraction: The L0→L3 Semantic Pyramid</h3>
+<p class="micro">One sentence: long-term memory is built bottom-up as a four-level pyramid where each level abstracts the one below while keeping a deterministic drill-down path.</p>
+<div class="mermaid">
+flowchart TB
+  L3["L3 · Persona — user profile (persona.md)"]
+  L2["L2 · Scenario — scene blocks (Markdown)"]
+  L1["L1 · Atom — atomic structured facts (DB rows)"]
+  L0["L0 · Conversation — raw dialogue (JSONL)"]
+  L0 -->|"LLM extraction + dedup"| L1
+  L1 -->|"LLM scene aggregation"| L2
+  L2 -->|"LLM persona synthesis"| L3
+  L3 -.drill down.-> L2 -.drill down.-> L1 -.drill down.-> L0
+  style L3 fill:#2a1a3e,stroke:#a371f7
+  style L2 fill:#0d2438,stroke:#3b82f6
+  style L1 fill:#0f2417,stroke:#3fb950
+  style L0 fill:#2b1d05,stroke:#f59e0b
+</div>
+<p>The four layers are declared explicitly in the plugin's module docstring (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a>): <em>"L0: Automatic conversation recording · L1: Structured memory extraction · L2: Scene block management · L3: Persona generation"</em>.</p>
+
+<h3>Domain Model / Glossary</h3>
+<table>
+<tr><th>Term</th><th>Definition</th><th>Evidence</th></tr>
+<tr><td><strong>L0 Conversation</strong></td><td>Raw dialogue captured automatically to local JSONL after each turn.</td><td><code>performAutoCapture</code>, <a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/hooks/auto-capture.ts">auto-capture.ts</a></td></tr>
+<tr><td><strong>L1 Atom</strong></td><td>Structured memory records (persona / episodic / instruction) extracted by an LLM with vector dedup.</td><td>tool <code>type</code> enum in <a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a></td></tr>
+<tr><td><strong>L2 Scenario</strong></td><td>Scene blocks aggregating related memories — stored as human-readable Markdown.</td><td><code>src/core/scene/</code></td></tr>
+<tr><td><strong>L3 Persona</strong></td><td>Synthesized long-term user profile (<code>persona.md</code>), traceable back to its source scenes.</td><td><code>src/core/persona/</code>, README §Features</td></tr>
+<tr><td><strong>RuntimeContext</strong></td><td>"Single source of truth" for user/session identity + data paths, populated per host.</td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/types.ts">types.ts</a></td></tr>
+<tr><td><strong>Mermaid Canvas</strong></td><td>High-density symbol graph of task state; only this stays in context during offload.</td><td><code>src/offload/mmd-injector.ts</code>, <code>pipelines/l2-mermaid.ts</code></td></tr>
+<tr><td><strong><code>node_id</code> / <code>result_ref</code></strong></td><td>Identifiers linking a canvas node back to its full raw text on disk (<code>refs/*.md</code>).</td><td>README §Core Technology</td></tr>
+<tr><td><strong>Recall strategy</strong></td><td><code>keyword</code> / <code>embedding</code> / <code>hybrid</code> (BM25 + vector + RRF fusion).</td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/openclaw.plugin.json">openclaw.plugin.json</a></td></tr>
+</table>
+
+<!-- ============ 4 SUBSYSTEMS ============ -->
+<h2 class="sec" id="s4"><span class="n">4</span>Key Subsystems</h2>
+
+<h3>4.1 · TdaiCore — the host-neutral facade</h3>
+<p class="micro">One sentence: a single class that both OpenClaw and Hermes call to perform recall, capture, search and lifecycle management — depending only on abstract interfaces.</p>
+<table>
+<tr><th>Method</th><th>Maps to host event</th><th>Delegates to</th></tr>
+<tr><td><code>initialize()</code></td><td>plugin register / gateway start</td><td><code>initStores()</code>, <code>createPipelineManager()</code></td></tr>
+<tr><td><code>handleBeforeRecall()</code></td><td>OpenClaw <code>before_prompt_build</code> / Hermes <code>prefetch()</code></td><td><code>performAutoRecall()</code></td></tr>
+<tr><td><code>handleTurnCommitted()</code></td><td>OpenClaw <code>agent_end</code> / Hermes <code>sync_turn()</code></td><td><code>performAutoCapture()</code> + scheduler</td></tr>
+<tr><td><code>searchMemories()</code> / <code>searchConversations()</code></td><td><code>tdai_memory_search</code> / <code>tdai_conversation_search</code> tools</td><td><code>executeMemorySearch/...</code></td></tr>
+<tr><td><code>handleSessionEnd()</code> vs <code>destroy()</code></td><td>single-session flush vs full process teardown</td><td><code>scheduler.flushSession()</code> vs full close</td></tr>
+</table>
+<p>A notable correctness detail: <code>ensureSchedulerStarted()</code> stores the in-flight start <em>promise</em> (not a boolean) so concurrent Gateway requests all await the same one-shot start sequence — a documented fix for a race that otherwise clobbered per-session state (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/tdai-core.ts">tdai-core.ts</a>).</p>
+<p class="cite">→ Deeper: <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/tdai-core.ts">src/core/tdai-core.ts</a></p>
+
+<h3>4.2 · Long-term Pipeline (L1 / L2 / L3 scheduler)</h3>
+<p class="micro">One sentence: a background <code>MemoryPipelineManager</code> debounces and schedules LLM extraction passes so capture never blocks the conversation.</p>
+<table>
+<tr><th>Pass</th><th>Trigger (default)</th><th>Output</th></tr>
+<tr><td>L1 extraction</td><td>every <code>pipeline.everyNConversations</code> = 5 turns; or <code>l1IdleTimeoutSeconds</code> = 600 s idle</td><td>≤ 20 L1 memories/pass, vector-deduped</td></tr>
+<tr><td>L2 scene</td><td><code>l2MinIntervalSeconds</code> = 900 s after L1</td><td>Markdown scene blocks (≤ 15 scenes)</td></tr>
+<tr><td>L3 persona</td><td>every <code>persona.triggerEveryN</code> = 50 new memories</td><td><code>persona.md</code> profile</td></tr>
+</table>
+<p>Runners are wired after stores are ready via <code>wirePipelineRunners()</code>; checkpoints are restored from disk by <code>CheckpointManager</code> so pending pipeline work survives restarts (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/tdai-core.ts">tdai-core.ts</a>; defaults in <a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/README.md">README.md</a> §Configurable Parameters).</p>
+
+<h3>4.3 · Storage Layer (heterogeneous, dual-tier)</h3>
+<p class="micro">One sentence: lower layers (facts/logs) go to a vector database for retrieval; upper layers (personas/scenes) go to Markdown files for white-box inspection.</p>
+<table>
+<tr><th>File</th><th>Backend</th></tr>
+<tr><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/store/sqlite.ts"><code>store/sqlite.ts</code></a> (~83 KB)</td><td>Default local backend — <code>SQLite + sqlite-vec</code> + FTS5 full-text</td></tr>
+<tr><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/store/tcvdb.ts"><code>store/tcvdb.ts</code></a> (~42 KB)</td><td>Tencent Cloud Vector Database — native hybrid search (dense + sparse + RRF)</td></tr>
+<tr><td><code>store/bm25-local.ts</code>, <code>bm25-client.ts</code></td><td>Local BM25 keyword encoder (jieba/<code>tcvdb-text</code>)</td></tr>
+<tr><td><code>store/embedding.ts</code> (~23 KB)</td><td>Embedding service — remote OpenAI-compatible or optional local model</td></tr>
+<tr><td><code>store/factory.ts</code></td><td>Selects backend from <code>cfg.storeBackend</code></td></tr>
+</table>
+<p class="cite">→ Deeper: <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/store/types.ts">src/core/store/types.ts</a> (the <code>IMemoryStore</code> contract)</p>
+
+<h3>4.4 · Short-term Context Offload</h3>
+<p class="micro">One sentence: when context fills up, verbose tool logs are written to disk and replaced in-context by a compact Mermaid task canvas the agent can drill into via <code>node_id</code>.</p>
+<div class="mermaid">
+flowchart LR
+  LOG["Verbose tool logs<br/>(100k+ tokens)"] -->|"1 offload full text"| FS[("refs/*.md")]
+  LOG -->|"2 extract relations"| MMD["Mermaid canvas<br/>(with node_id)"]
+  MMD -->|"3 light injection"| CTX(("Agent context<br/>(~hundreds of tokens)"))
+  CTX -.->|"4 recall via node_id"| FS
+  style FS fill:#0f2417,stroke:#3fb950
+  style MMD fill:#0d2438,stroke:#3b82f6
+  style CTX fill:#2b1d05,stroke:#f59e0b
+</div>
+<table>
+<tr><th>Component</th><th>Responsibility</th></tr>
+<tr><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/state-manager.ts"><code>state-manager.ts</code></a></td><td>Tracks offload/compression state per session</td></tr>
+<tr><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/reclaimer.ts"><code>reclaimer.ts</code></a></td><td>Recovers offloaded raw text on demand</td></tr>
+<tr><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/mmd-injector.ts"><code>mmd-injector.ts</code></a></td><td>Injects the Mermaid canvas into the prompt within a token budget</td></tr>
+<tr><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/pipelines/l2-mermaid.ts"><code>pipelines/l2-mermaid.ts</code></a></td><td>Generates the Mermaid symbol graph from execution traces</td></tr>
+<tr><td><code>backend-client.ts</code></td><td>Optionally delegates the offload flow to a remote backend service</td></tr>
+</table>
+<p>Compression is tiered by context-window ratio — <code>offload.mildOffloadRatio</code> = 0.5, <code>offload.aggressiveCompressRatio</code> = 0.85 — registered conditionally via <code>registerOffload()</code> only when <code>offload.enabled</code> is true (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a>).</p>
+
+<h3>4.5 · Agent Tools &amp; Recall Hooks</h3>
+<p class="micro">One sentence: two LLM-callable search tools plus automatic recall/capture hooks form the agent-facing surface.</p>
+<table>
+<tr><th>Surface</th><th>Behavior</th></tr>
+<tr><td><code>tdai_memory_search</code></td><td>Search L1 structured memories; optional <code>type</code>/<code>scene</code> filters</td></tr>
+<tr><td><code>tdai_conversation_search</code></td><td>Search L0 raw dialogue; fallback when structured memory lacks the answer</td></tr>
+<tr><td><code>before_prompt_build</code> hook</td><td>Auto-recall: injects <code>prependContext</code> (memories) + <code>appendSystemContext</code> (persona)</td></tr>
+<tr><td><code>before_message_write</code> hook</td><td>Strips <code>&lt;relevant-memories&gt;</code> tags before persisting to JSONL</td></tr>
+<tr><td><code>agent_end</code> hook</td><td>Auto-capture L0 + notify the L1/L2/L3 scheduler</td></tr>
+</table>
+<p>Both tools share a hard "3 calls per turn" budget enforced through their descriptions, preventing the model from looping on fruitless searches (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a>).</p>
+
+<!-- ============ 5 RUNTIME ============ -->
+<h2 class="sec" id="s5"><span class="n">5</span>Runtime &amp; Data Flow</h2>
+
+<h3>End-to-End Data Flow (one conversation turn)</h3>
+<div class="mermaid">
+sequenceDiagram
+  participant U as User
+  participant H as Host (OpenClaw / Hermes)
+  participant C as TdaiCore
+  participant R as Recall (auto-recall.ts)
+  participant S as Store (SQLite/TCVDB)
+  participant P as Pipeline (L1/L2/L3)
+  U->>H: sends prompt
+  H->>C: before_prompt_build → handleBeforeRecall(text, sessionKey)
+  C->>R: performAutoRecall()
+  R->>S: hybrid search (BM25 + vector + RRF)
+  S-->>R: ranked L1 memories + L3 persona
+  R-->>C: RecallResult { prependContext, appendSystemContext }
+  C-->>H: inject context into prompt
+  H->>U: LLM produces answer
+  H->>C: agent_end → handleTurnCommitted(messages)
+  C->>S: performAutoCapture() writes L0 (JSONL + vectors)
+  C->>P: scheduler.notify() — debounced
+  P-->>S: async L1 extract → L2 scene → L3 persona
+</div>
+
+<h3>Lifecycle &amp; Execution Pipeline</h3>
+<p>The plugin's lifecycle is event-driven. <code>register()</code> parses config, builds <code>OpenClawHostAdapter</code> + <code>TdaiCore</code>, kicks off async store init, and binds hooks; teardown is an ordered <code>gateway_stop</code> → <code>core.destroy()</code> that drains fire-and-forget background tasks (deferred L0 embedding) before closing the database — a deliberate ordering to avoid "database is not open" errors (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/tdai-core.ts">tdai-core.ts</a>).</p>
+<table>
+<tr><th>Phase</th><th>Trigger</th><th>Key action</th></tr>
+<tr><td>Register</td><td>plugin load (called N times by OpenClaw)</td><td><code>parseConfig</code>, create core, wire hooks, hook-policy auto-patch</td></tr>
+<tr><td>Recall</td><td><code>before_prompt_build</code></td><td>cache prompt, <code>handleBeforeRecall</code>, inject context</td></tr>
+<tr><td>Capture</td><td><code>agent_end</code> (only if <code>success</code>)</td><td><code>handleTurnCommitted</code>, emit <code>agent_turn</code> metric</td></tr>
+<tr><td>Teardown</td><td><code>gateway_stop</code></td><td>stop cleaner → <code>core.destroy()</code> with 3 s hard timeout</td></tr>
+</table>
+
+<h3>Protocols &amp; Interfaces — Gateway HTTP API</h3>
+<p>For the Hermes host, <code>TdaiGateway</code> exposes the core over a dependency-free Node <code>http</code> server (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/gateway/server.ts">gateway/server.ts</a>):</p>
+<table>
+<tr><th>Endpoint</th><th>Purpose</th></tr>
+<tr><td><code>GET /health</code></td><td>Health check — reports <code>ok</code> / <code>degraded</code> + store status</td></tr>
+<tr><td><code>POST /recall</code></td><td>Memory recall (prefetch) for a query + <code>session_key</code></td></tr>
+<tr><td><code>POST /capture</code></td><td>Commit a finished turn (user + assistant content)</td></tr>
+<tr><td><code>POST /search/memories</code> · <code>/search/conversations</code></td><td>L1 / L0 search</td></tr>
+<tr><td><code>POST /session/end</code></td><td>Flush one session's buffered pipeline work</td></tr>
+<tr><td><code>POST /seed</code></td><td>Batch-import historical conversations through the L0→L1 pipeline</td></tr>
+</table>
+
+<!-- ============ 6 ECOSYSTEM ============ -->
+<h2 class="sec" id="s6"><span class="n">6</span>Platform &amp; Ecosystem</h2>
+
+<h3>Multi-Platform Architecture</h3>
+<p class="micro">One sentence: the same core runs in two hosts via two adapters — an in-process OpenClaw plugin and an out-of-process Hermes HTTP sidecar.</p>
+<table>
+<tr><th>Host</th><th>Adapter</th><th>Transport</th><th>Entry</th></tr>
+<tr><td>OpenClaw</td><td><code>OpenClawHostAdapter</code></td><td>in-process function calls</td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a></td></tr>
+<tr><td>Hermes Agent</td><td><code>StandaloneHostAdapter</code></td><td>HTTP (port 8420)</td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/gateway/server.ts">gateway/server.ts</a></td></tr>
+</table>
+<p>The <code>HostAdapter</code> interface is the seam: it answers <em>"who is the user/session?"</em>, <em>"how do I call an LLM?"</em>, and <em>"where do I log?"</em> — letting the core stay identical across hosts (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/types.ts">types.ts</a>).</p>
+
+<h3>Integrations &amp; Partners</h3>
+<table>
+<tr><th>Integration</th><th>Role</th></tr>
+<tr><td>OpenClaw plugin SDK</td><td>Primary host — peer dependency <code>openclaw &gt;= 2026.3.7</code></td></tr>
+<tr><td>Hermes Agent (NousResearch)</td><td>Secondary host via Gateway; bundled by <code>Dockerfile.hermes</code></td></tr>
+<tr><td>Tencent Cloud VectorDB + LKE</td><td>Optional remote vector store; default LLM endpoint = Tencent Cloud LKE / DeepSeek-V3.2</td></tr>
+<tr><td><code>@ai-sdk/openai</code>, <code>ai</code></td><td>OpenAI-compatible LLM access</td></tr>
+<tr><td><code>@node-rs/jieba</code></td><td>Chinese tokenization for BM25 keyword recall</td></tr>
+<tr><td><code>opik</code> (optional)</td><td>LLM tracing via <code>offload/opik-tracer.ts</code></td></tr>
+</table>
+
+<h3>Extensibility Model</h3>
+<p>Extension happens at three documented seams: (1) implement a new <code>HostAdapter</code> + <code>LLMRunnerFactory</code> to add a host; (2) implement <code>IMemoryStore</code> to add a storage backend; (3) standalone-LLM mode (<code>cfg.llm.*</code>) lets L1/L2/L3 run against any OpenAI-compatible API independent of the host model. The OpenClaw <code>slots.contextEngine</code> mechanism is how offload plugs into the host's context pipeline (README §1.3).</p>
+
+<!-- ============ 7 CROSS-CUTTING ============ -->
+<h2 class="sec" id="s7"><span class="n">7</span>Cross-Cutting Concerns</h2>
+
+<h3>Security &amp; Trust Model</h3>
+<ul>
+<li><strong>Local-first</strong> — default backend is on-disk SQLite under <code>~/.openclaw/memory-tdai/</code>; "all processing is local, zero external API dependencies" (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a>).</li>
+<li><strong>Recall-artifact hygiene</strong> — the <code>before_message_write</code> hook strips injected <code>&lt;relevant-memories&gt;</code> blocks so recall content never accumulates in the persisted transcript.</li>
+<li><strong>Hook-policy auto-patch</strong> — for OpenClaw ≥ 2026.4.24 the plugin writes <code>allowConversationAccess</code>; the version gate is conservative ("unparsable ⇒ skip") to avoid corrupting a user's <code>openclaw.json</code> (CHANGELOG 0.3.2–0.3.3).</li>
+<li><strong>Secrets</strong> — LLM/embedding API keys come from config or <code>MODEL_API_KEY</code> env vars; remote stores support custom CA PEM for HTTPS.</li>
+</ul>
+
+<h3>Performance &amp; Scalability</h3>
+<table>
+<tr><th>Technique</th><th>Evidence</th></tr>
+<tr><td>Background L0 embedding (off the latency path)</td><td><code>bgTasks</code> registry, drained on <code>destroy()</code> — tdai-core.ts</td></tr>
+<tr><td>Prompt-cache-friendly injection (memories in <code>prependContext</code>, stable persona in <code>appendSystemContext</code>)</td><td>CHANGELOG 0.3.0-beta.1</td></tr>
+<tr><td>Recall timeout (5 s) with graceful degrade hybrid→keyword</td><td>README §Level 2 params</td></tr>
+<tr><td>TCVDB single-call native hybrid search (recall latency halved)</td><td>CHANGELOG 0.3.4</td></tr>
+<tr><td>Bounded prompt caches (TTL 10 min + 10k hard cap)</td><td><code>sweepStaleCaches()</code> — index.ts</td></tr>
+</table>
+
+<h3>Observability &amp; Diagnostics</h3>
+<p>A <code>reporter</code> abstraction emits structured metric events — <code>tool_call</code>, <code>agent_turn</code>, <code>error_degradation</code> — gated by <code>cfg.report.enabled</code> (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts">index.ts</a>, <code>src/core/report/</code>). The README's "white-box debuggability" principle is structural: L2 scenes and L3 persona are plain Markdown, and every node links back via <code>result_ref</code>/<code>node_id</code>, so debugging is a deterministic walk "Persona → Scenario → Atom → Conversation".</p>
+
+<!-- ============ 8 BUILD ============ -->
+<h2 class="sec" id="s8"><span class="n">8</span>Build, Release &amp; Quality</h2>
+
+<h3>Build System</h3>
+<table>
+<tr><th>Aspect</th><th>Detail</th></tr>
+<tr><td>Language / module</td><td>TypeScript 6.x, ESM (<code>"type":"module"</code>), Node ≥ 22.16</td></tr>
+<tr><td>Bundler</td><td><a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/tsdown.config.ts">tsdown</a> → <code>dist/index.mjs</code> (compiled artifact now required by OpenClaw installer)</td></tr>
+<tr><td>Scripts/bins</td><td><code>tsc</code>-built CLI tools: <code>migrate-sqlite-to-tcvdb</code>, <code>export-tencent-vdb</code>, <code>read-local-memory</code></td></tr>
+<tr><td>Build command</td><td><code>npm run build</code> = <code>build:plugin</code> (tsdown) + <code>build:scripts</code></td></tr>
+</table>
+
+<h3>Release Process</h3>
+<p>Versioning is SemVer; the changelog follows <em>Keep a Changelog</em>. Current release is <strong>v0.3.4 (2026-05-12)</strong>; the line evolved from v0.1.0 (first local four-layer system, 2026-03) through v0.2.0 (TCVDB backend + seed tool) and v0.3.0 (Core+Gateway multi-host refactor + context offload). A <code>prepack</code> hook guarantees artifacts are built before <code>npm pack</code> (<a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/CHANGELOG.md">CHANGELOG.md</a>, <a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/package.json">package.json</a>).</p>
+
+<h3>Testing Strategy / QA</h3>
+<table>
+<tr><th>Layer</th><th>Tooling</th></tr>
+<tr><td>Unit / integration</td><td>Vitest — <a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/vitest.config.ts">vitest.config.ts</a>; <code>npm test</code>, <code>test:coverage</code> (v8)</td></tr>
+<tr><td>End-to-end</td><td>separate <a class="cite" href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/vitest.e2e.config.ts">vitest.e2e.config.ts</a></td></tr>
+<tr><td>Targeted suites</td><td>concurrency tests (e.g. "P0-1: handleSessionEnd scoped to its session"), <code>fault-injection</code>, <code>ensure-hook-policy.test.ts</code></td></tr>
+</table>
+<p class="micro">Tests are co-located as <code>*.test.ts</code> in <code>src/</code> and excluded from the published tarball (see <code>package.json</code> <code>files</code>).</p>
+
+<!-- ============ 9 GETTING STARTED ============ -->
+<h2 class="sec" id="s9"><span class="n">9</span>Getting Started &amp; Next Steps</h2>
+
+<h3>Getting Started</h3>
+<div class="card note">
+<strong>OpenClaw (zero-config):</strong>
+<ol>
+<li><code>openclaw plugins install @tencentdb-agent-memory/memory-tencentdb</code> &amp; <code>openclaw gateway restart</code></li>
+<li>Enable in <code>~/.openclaw/openclaw.json</code>: <code>{ "memory-tencentdb": { "enabled": true } }</code> — defaults to local <code>SQLite + sqlite-vec</code>.</li>
+<li>Optional short-term compression (≥ 0.3.4): set <code>offload.enabled</code>, register the <code>contextEngine</code> slot, run <code>scripts/openclaw-after-tool-call-messages.patch.sh</code>.</li>
+</ol>
+<strong>Hermes (Docker):</strong> <code>docker build -f Dockerfile.hermes -t hermes-memory .</code> then <code>docker run -p 8420:8420 -e MODEL_API_KEY=... hermes-memory</code>; verify with <code>curl localhost:8420/health</code>.
+</div>
+<p>Configuration is layered into three tiers — Level 1 daily tuning (≈90% of cases), Level 2 advanced, Level 3 full reference — every field has a sensible default (README §Configurable Parameters).</p>
+
+<h3>Child Pages / Further Reading</h3>
+<table>
+<tr><th>Document</th><th>Use it for</th></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/README.md">README.md</a> / <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/README_CN.md">README_CN.md</a></td><td>Concept overview, benchmarks, quick start</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/openclaw.plugin.json">openclaw.plugin.json</a></td><td>Authoritative config schema (all fields/types/constraints)</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/CHANGELOG.md">CHANGELOG.md</a></td><td>Version history &amp; architectural evolution</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/tree/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/research"><code>research/</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/tree/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/scripts"><code>scripts/</code></a></td><td>Design docs; ops &amp; migration tooling</td></tr>
+<tr><td><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/CONTRIBUTING.md">CONTRIBUTING.md</a></td><td>How to contribute</td></tr>
+</table>
+
+<hr/>
+
+<!-- ============ CONFIDENCE ============ -->
+<h2 class="sec" id="conf">Confidence &amp; Gaps</h2>
+<table>
+<tr><th>Area</th><th>Confidence</th><th>Notes</th></tr>
+<tr><td>Architecture (Core + Adapters + Gateway)</td><td>High</td><td>Read in full: <code>index.ts</code>, <code>tdai-core.ts</code>, <code>types.ts</code>, <code>gateway/server.ts</code></td></tr>
+<tr><td>Subsystem inventory &amp; file roles</td><td>High</td><td>Directory trees of <code>src/core</code>, <code>src/offload</code>, <code>src/store</code> enumerated</td></tr>
+<tr><td>L1/L2/L3 pipeline internals</td><td>Medium</td><td><code>pipeline-manager.ts</code> &amp; <code>hooks/auto-recall.ts</code> body not read line-by-line — described from <code>tdai-core.ts</code> wiring, README &amp; CHANGELOG</td></tr>
+<tr><td>Offload internals</td><td>Medium</td><td>File inventory + README flow confirmed; <code>offload/index.ts</code> (~98 KB) not fully read</td></tr>
+<tr><td>Benchmark numbers</td><td>Reported (unverified)</td><td>Self-reported in README; no independent reproduction in this analysis</td></tr>
+<tr><td>Default config values</td><td>Medium-High</td><td>From README tables; <code>openclaw.plugin.json</code> schema not opened in full</td></tr>
+</table>
+<p class="micro">No "Offline Mode" — all discovery steps used the GitHub MCP API. Analysis pinned to <code>main</code> @ commit <code>e20afc9403fc7517b948b5ca5ab4ca82195fe41d</code>.</p>
+
+<!-- ============ EVIDENCE INDEX ============ -->
+<h2 class="sec" id="evid">Evidence Index</h2>
+<p>Files cited in this document (deduped):</p>
+<ul>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/index.ts"><code>index.ts</code></a> — OpenClaw plugin entry, tool/hook registration</li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/package.json"><code>package.json</code></a> — deps, scripts, bins, engines</li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/README.md"><code>README.md</code></a> — concepts, benchmarks, config tables</li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/CHANGELOG.md"><code>CHANGELOG.md</code></a> — version history</li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/tdai-core.ts"><code>src/core/tdai-core.ts</code></a> — host-neutral facade</li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/types.ts"><code>src/core/types.ts</code></a> — HostAdapter / LLMRunner / result types</li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/hooks/auto-recall.ts"><code>src/core/hooks/auto-recall.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/hooks/auto-capture.ts"><code>auto-capture.ts</code></a></li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/store/sqlite.ts"><code>src/core/store/sqlite.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/store/tcvdb.ts"><code>tcvdb.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/core/store/types.ts"><code>store/types.ts</code></a></li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/index.ts"><code>src/offload/index.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/state-manager.ts"><code>state-manager.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/reclaimer.ts"><code>reclaimer.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/mmd-injector.ts"><code>mmd-injector.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/offload/pipelines/l2-mermaid.ts"><code>pipelines/l2-mermaid.ts</code></a></li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/src/gateway/server.ts"><code>src/gateway/server.ts</code></a></li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/tsdown.config.ts"><code>tsdown.config.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/vitest.config.ts"><code>vitest.config.ts</code></a> · <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/vitest.e2e.config.ts"><code>vitest.e2e.config.ts</code></a></li>
+<li><a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory/blob/e20afc9403fc7517b948b5ca5ab4ca82195fe41d/openclaw.plugin.json"><code>openclaw.plugin.json</code></a></li>
+</ul>
+
+<!-- ============ REPRODUCTION ============ -->
+<h2 class="sec" id="repro">Reproduction Recipe</h2>
+<p>Tools / calls actually used to produce this document (GitHub MCP API against <code>duck-ai-yy/tencentdb-agent-memory</code>):</p>
+<ol>
+<li><code>list_branches</code> → confirmed <code>main</code> @ <code>e20afc9403fc7517b948b5ca5ab4ca82195fe41d</code></li>
+<li><code>get_file_contents /</code> → top-level tree (single-package layout detected)</li>
+<li><code>get_file_contents</code> → <code>README.md</code>, <code>package.json</code>, <code>CHANGELOG.md</code></li>
+<li><code>get_file_contents</code> → trees of <code>src</code>, <code>src/core</code>, <code>src/core/store</code>, <code>src/core/hooks</code>, <code>src/adapters</code>, <code>src/offload</code>, <code>src/offload/pipelines</code>, <code>src/gateway</code></li>
+<li><code>get_file_contents</code> → full source of <code>index.ts</code>, <code>src/core/tdai-core.ts</code>, <code>src/core/types.ts</code>, <code>src/gateway/server.ts</code></li>
+</ol>
+<p class="micro">DeepWiki was not used. No code interpreter was run. All architectural claims trace to the files in the Evidence Index above.</p>
+
+<footer>
+  Generated as an autonomous open-source architecture analysis · target repo
+  <a href="https://github.com/duck-ai-yy/TencentDB-Agent-Memory">duck-ai-yy/TencentDB-Agent-Memory</a> @ <code>e20afc9</code>.
+  This document is an independent reading of the source; benchmark figures are reproduced from the project README and are not independently verified.
+</footer>
+
+</main>
+</div>
+
+<script>
+  mermaid.initialize({ startOnLoad:true, theme:'dark', securityLevel:'loose',
+    themeVariables:{ fontSize:'14px' } });
+</script>
+</body>
+</html>
