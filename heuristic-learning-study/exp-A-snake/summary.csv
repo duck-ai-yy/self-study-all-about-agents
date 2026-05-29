@@ -1,0 +1,7 @@
+policy_version,episodes,median_score,mean_score,min_score,max_score,ceiling_ratio,version_env_steps,cumulative_env_steps
+v0-random,30,0.0,0.1,0,1,0.0,893,893
+v1-greedy,30,8.0,8.9,2,20,0.057,2211,3104
+v2-greedy-safe,30,21.0,21.27,7,32,0.149,5922,9026
+v3-astar,30,38.5,39.9,11,63,0.273,12102,21128
+v4-safe-astar,30,71.0,64.83,15,100,0.504,36974,58102
+v5-no-loop,30,139.0,138.1,129,141,0.986,105092,163194
